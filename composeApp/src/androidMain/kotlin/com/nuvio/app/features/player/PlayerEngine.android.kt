@@ -68,6 +68,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.FilteringMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -438,8 +439,10 @@ private fun ExoPlayerSurface(
         )
     }
 
+    var externalAudioFailedForSource by remember(sourceUrl, sourceAudioUrl) { mutableStateOf(false) }
+
     fun ExoPlayer.setPlaybackMediaItem(videoMediaItem: MediaItem, startPositionMs: Long? = null) {
-        if (!sourceAudioUrl.isNullOrBlank()) {
+        if (!sourceAudioUrl.isNullOrBlank() && !externalAudioFailedForSource) {
             // Keep libass parsing for addon ASS subtitles, like sources the player builds itself.
             val mediaSourceFactory = getAssMediaSourceFactoryCompat()
                 ?: DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory).apply {
@@ -447,7 +450,11 @@ private fun ExoPlayerSurface(
                 }
             val videoSource = mediaSourceFactory.createMediaSource(videoMediaItem)
             val audioSource = mediaSourceFactory.createMediaSource(playbackMediaItemFromUrl(sourceAudioUrl))
-            val mergedSource = AudioDelayMediaSource(MergingMediaSource(videoSource, audioSource), audioDelayUs::get)
+            val filteredAudioSource = FilteringMediaSource(audioSource, C.TRACK_TYPE_AUDIO)
+            val mergedSource = AudioDelayMediaSource(
+                MergingMediaSource(/* adjustPeriodTimeOffsets = */ true, /* clipDurations = */ true, videoSource, filteredAudioSource),
+                audioDelayUs::get,
+            )
             if (startPositionMs != null) {
                 setMediaSource(mergedSource, startPositionMs.coerceAtLeast(0L))
             } else {
@@ -806,6 +813,18 @@ private fun ExoPlayerSurface(
 
                 val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                if (!sourceAudioUrl.isNullOrBlank() && !externalAudioFailedForSource) {
+                    externalAudioFailedForSource = true
+                    Log.w(TAG, "External audio playback failed; falling back to embedded audio at ${positionMs}ms")
+                    exoPlayer.setPlaybackMediaItem(
+                        videoMediaItem = playbackMediaItemFromUrl(sourceUrl),
+                        startPositionMs = positionMs.takeIf { it > 0L },
+                    )
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = latestPlayWhenReady.value
+                    latestOnError.value(null)
+                    return
+                }
                 if (
                     stallSession.onFailure(
                         failure = error.toPlaybackSourceFailure(),
@@ -1994,6 +2013,7 @@ private class NuvioLibmpvView(
 ) : MpvSurfaceView(context, videoOutput.mpvValue), MpvAudioSyncHost {
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
+    private var externalAudioAddedForLoad: Boolean = false
     private var originalRequestHeaders: Map<String, String> = emptyMap()
     private var currentRequestHeaders: Map<String, String> = emptyMap()
     private var fallbackUserAgentRetried: Boolean = false
@@ -2202,6 +2222,7 @@ private class NuvioLibmpvView(
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
         fileLoaded = false
+        externalAudioAddedForLoad = false
         val useInitial = useInitialStart && resumePositionMs <= 0L
         val startPositionMs = if (useInitial) initialStartPositionMs else resumePositionMs
         val startFraction = initialStartFraction.takeIf { useInitial }
@@ -2214,9 +2235,6 @@ private class NuvioLibmpvView(
             mpv.command("loadfile", sourceUrl.toMpvSource(), "replace", "-1", startOption)
         } else {
             mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
-        }
-        currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
-            mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
         }
         setPausedNow(!playWhenReady)
     }
@@ -2254,7 +2272,47 @@ private class NuvioLibmpvView(
             ) {
                 PlayerPlaybackNetworking.rememberFallbackUserAgentHost(sourceUrl)
             }
+            val extAudioUrl = currentSourceAudioUrl?.takeIf { it.isNotBlank() }
+            if (!externalAudioAddedForLoad && extAudioUrl != null) {
+                externalAudioAddedForLoad = true
+                runCatching {
+                    mpv.command("audio-add", extAudioUrl.toMpvSource(), "auto")
+                    selectBestExternalAudioTrack()
+                }.onFailure {
+                    Log.w(TAG, "MPV external audio-add failed: ${it.message}")
+                }
+            }
         }
+    }
+
+    private fun selectBestExternalAudioTrack() {
+        val count = runCatching { mpv.getPropertyInt("track-list/count") }.getOrNull() ?: return
+        val alang = runCatching { mpv.getPropertyString("alang") }.getOrNull()
+            ?.split(',')?.firstOrNull()?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val prefPrefix = alang?.substringBefore('-')?.substringBefore('_') ?: "pt"
+        var firstExternalId: Int? = null
+        var matchingExternalId: Int? = null
+        for (i in 0 until count) {
+            val type = runCatching { mpv.getPropertyString("track-list/$i/type") }.getOrNull()?.lowercase(Locale.ROOT) ?: continue
+            if (type != "audio") continue
+            if (runCatching { mpv.getPropertyBoolean("track-list/$i/external") }.getOrNull() != true) continue
+            val id = runCatching { mpv.getPropertyInt("track-list/$i/id") }.getOrNull() ?: continue
+            if (firstExternalId == null) firstExternalId = id
+            val lang = runCatching { mpv.getPropertyString("track-list/$i/lang") }.getOrNull()?.trim()?.lowercase(Locale.ROOT)
+            if (lang != null) {
+                val matches = lang == alang ||
+                    lang == prefPrefix ||
+                    lang.startsWith("$prefPrefix-") ||
+                    (prefPrefix == "pt" && (lang == "por" || lang == "pob")) ||
+                    (prefPrefix == "por" && (lang == "pt" || lang.startsWith("pt-") || lang == "pob"))
+                if (matches) {
+                    matchingExternalId = id
+                    break
+                }
+            }
+        }
+        val chosenId = matchingExternalId ?: firstExternalId ?: return
+        mpv.setPropertyInt("aid", chosenId)
     }
 
     fun attachStartupSubtitles() {

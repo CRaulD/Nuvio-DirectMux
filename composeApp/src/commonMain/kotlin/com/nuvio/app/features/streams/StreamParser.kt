@@ -6,10 +6,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlin.math.roundToInt
 
 object StreamParser {
     private val json = Json { ignoreUnknownKeys = true }
@@ -67,6 +69,18 @@ object StreamParser {
                     filename = hintsObj?.string("filename"),
                     proxyHeaders = proxyHeaders,
                     clearKeys = hintsObj?.get("clearKeys").toStreamClearKeys(),
+                    audioUrl = hintsObj?.string("audioUrl")
+                        ?.trim()
+                        ?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) },
+                    audioHeaders = hintsObj?.objectValue("audioHeaders")?.stringMap()?.takeIf { it.isNotEmpty() },
+                    audioDelayMs = hintsObj?.get("audioDelayMs")
+                        ?.let { runCatching { it.jsonPrimitive.doubleOrNull ?: it.jsonPrimitive.contentOrNull?.toDoubleOrNull() }.getOrNull() }
+                        ?.takeIf { it.isFinite() }
+                        ?.roundToInt()
+                        ?.coerceIn(-15_000, 15_000),
+                    audioDelayLanguage = hintsObj?.string("audioDelayLanguage")
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() && it.length <= 35 },
                 ),
             )
         }

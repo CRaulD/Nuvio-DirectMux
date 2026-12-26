@@ -238,6 +238,14 @@ data class StreamBehaviorHints(
     val proxyHeaders: StreamProxyHeaders? = null,
     // ClearKey DRM pairs as `kid:key,kid:key` (hex), see [toStreamClearKeys].
     val clearKeys: String? = null,
+    // Optional external audio stream URL paired with this video stream (client-side merge).
+    val audioUrl: String? = null,
+    // Optional headers for the external audio URL request.
+    val audioHeaders: Map<String, String>? = null,
+    // Extra audio delay for this stream (ms, >0 = audio later).
+    val audioDelayMs: Int? = null,
+    // Target language for the external/delayed audio track.
+    val audioDelayLanguage: String? = null,
 )
 
 data class StreamProxyHeaders(

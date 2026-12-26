@@ -428,6 +428,7 @@ internal fun StreamDestination(
                 profileId = launch.profileId,
                 title = launch.title,
                 sourceUrl = cached.url,
+                sourceAudioUrl = cached.audioUrl,
                 sourceHeaders = sanitizePlaybackHeaders(cached.requestHeaders),
                 sourceResponseHeaders = sanitizePlaybackResponseHeaders(cached.responseHeaders),
                 externalSubtitles = emptyList(),
@@ -471,12 +472,16 @@ internal fun StreamDestination(
                         videoSize = cached.videoSize,
                         bingeGroup = cached.bingeGroup,
                         clearKeys = cached.clearKeys,
+                        audioUrl = cached.audioUrl,
+                        audioHeaders = cached.audioHeaders,
+                        audioDelayMs = cached.audioDelayMs,
+                        audioDelayLanguage = cached.audioDelayLanguage,
                     ),
                 ),
                 sourceFromLinkCache = true,
                 sourceAutoSelected = true,
             )
-            if (playerSettings.externalPlayerEnabled && cached.clearKeys == null) {
+            if (playerSettings.externalPlayerEnabled && cached.clearKeys == null && cached.audioUrl == null) {
                 openExternalPlayback(playerLaunch)
                 StreamsRepository.cancelLoading()
                 StreamsRepository.setOverlayVisible(false)
@@ -661,12 +666,17 @@ internal fun StreamDestination(
                 addonLogo = stream.addonLogo,
                 streamDescription = stream.streamSubtitle,
                 clearKeys = stream.behaviorHints.clearKeys,
+                audioUrl = stream.behaviorHints.audioUrl,
+                audioHeaders = stream.behaviorHints.audioHeaders,
+                audioDelayMs = stream.behaviorHints.audioDelayMs,
+                audioDelayLanguage = stream.behaviorHints.audioDelayLanguage,
             )
         }
         val playerLaunch = PlayerLaunch(
             profileId = launch.profileId,
             title = launch.title,
             sourceUrl = sourceUrl,
+            sourceAudioUrl = stream.behaviorHints.audioUrl,
             sourceHeaders = sanitizePlaybackHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizePlaybackResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
             externalSubtitles = stream.externalSubtitles,
@@ -696,7 +706,7 @@ internal fun StreamDestination(
             stream = stream,
             sourceAutoSelected = true,
         )
-        if (playerSettings.externalPlayerEnabled && stream.serverTarget == null && stream.behaviorHints.clearKeys == null) {
+        if (playerSettings.externalPlayerEnabled && stream.serverTarget == null && stream.behaviorHints.clearKeys == null && stream.behaviorHints.audioUrl == null) {
             openExternalPlayback(playerLaunch)
             StreamsRepository.consumeAutoPlay()
             StreamsRepository.cancelLoading()
@@ -908,12 +918,17 @@ internal fun StreamDestination(
                 addonLogo = stream.addonLogo,
                 streamDescription = stream.streamSubtitle,
                 clearKeys = stream.behaviorHints.clearKeys,
+                audioUrl = stream.behaviorHints.audioUrl,
+                audioHeaders = stream.behaviorHints.audioHeaders,
+                audioDelayMs = stream.behaviorHints.audioDelayMs,
+                audioDelayLanguage = stream.behaviorHints.audioDelayLanguage,
             )
         }
         val playerLaunch = PlayerLaunch(
             profileId = launch.profileId,
             title = launch.title,
             sourceUrl = sourceUrl,
+            sourceAudioUrl = stream.behaviorHints.audioUrl,
             sourceHeaders = sanitizePlaybackHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizePlaybackResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
             externalSubtitles = stream.externalSubtitles,
@@ -943,8 +958,8 @@ internal fun StreamDestination(
             stream = stream,
         )
 
-        // External players cannot be handed ClearKey keys.
-        if (!forceInternal && stream.behaviorHints.clearKeys == null && (forceExternal || playerSettings.externalPlayerEnabled)) {
+        // External players cannot be handed ClearKey keys or an external audio URL.
+        if (!forceInternal && stream.behaviorHints.clearKeys == null && stream.behaviorHints.audioUrl == null && (forceExternal || playerSettings.externalPlayerEnabled)) {
             streamRouteScope.launch {
                 openExternalPlayback(playerLaunch)
                 StreamsRepository.cancelLoading()

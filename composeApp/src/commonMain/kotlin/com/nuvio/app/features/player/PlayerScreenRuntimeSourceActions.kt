@@ -282,6 +282,8 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
     activeProviderName = stream.addonName
     activeProviderAddonId = stream.addonId
     activeStream = stream
+    activeSourceAudioUrl = stream.behaviorHints.audioUrl
+    stream.behaviorHints.audioDelayMs?.let { setAudioDelay(it) }
     currentStreamBingeGroup = stream.behaviorHints.bingeGroup
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints)
     currentStreamFilename = stream.behaviorHints.filename
@@ -399,6 +401,8 @@ internal fun PlayerScreenRuntime.switchToSource(
     activeProviderName = stream.addonName
     activeProviderAddonId = stream.addonId
     activeStream = stream
+    activeSourceAudioUrl = stream.behaviorHints.audioUrl
+    stream.behaviorHints.audioDelayMs?.let { setAudioDelay(it) }
     currentStreamBingeGroup = stream.behaviorHints.bingeGroup
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints, url)
     currentStreamFilename = stream.behaviorHints.filename
@@ -700,6 +704,8 @@ private fun PlayerScreenRuntime.applyEpisodeStreamMetadata(
     activeProviderName = stream.addonName
     activeProviderAddonId = stream.addonId
     activeStream = stream
+    activeSourceAudioUrl = stream.behaviorHints.audioUrl
+    stream.behaviorHints.audioDelayMs?.let { setAudioDelay(it) }
     currentStreamBingeGroup = stream.behaviorHints.bingeGroup
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
@@ -748,5 +754,9 @@ internal fun PlayerScreenRuntime.saveDirectStreamForReuse(
         addonLogo = stream.addonLogo,
         streamDescription = stream.streamSubtitle,
         clearKeys = stream.behaviorHints.clearKeys,
+        audioUrl = stream.behaviorHints.audioUrl,
+        audioHeaders = stream.behaviorHints.audioHeaders,
+        audioDelayMs = stream.behaviorHints.audioDelayMs,
+        audioDelayLanguage = stream.behaviorHints.audioDelayLanguage,
     )
 }
