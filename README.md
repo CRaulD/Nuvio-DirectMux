@@ -1,56 +1,49 @@
-<div align="center">
+# Nuvio-DirectMux
 
-  <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />
+Custom forks of **NuvioTV** (Android TV) and **NuvioMobile** (Android) with native **Direct (Client) external audio track** support (`behaviorHints.audioUrl`), built to pair with **AIOMux** in Direct (Client) mode.
 
-  <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
-    <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
-  </p>
+## What is this for?
 
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioMobile/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
+Normally, Stremio-compatible players can only play audio tracks embedded inside the video file. If a high-quality 4K/HDR release does not include your preferred dubbed audio language, you either settle for a lower-quality release or rely on heavy server-side HLS remuxing.
 
-</div>
+**Nuvio-DirectMux** lets the player stream the video directly from one URL and merge an external audio track from a second URL right on your device — **zero server-side transcoding, zero HLS proxy bandwidth**.
 
-## Get Nuvio Mobile
+It works with **[AIOMux](https://github.com/CRaulD/AIOStreams-AIOMux)** in **Direct (Client)** mode or any addon that returns `behaviorHints.audioUrl` (see [NuvioTV#5000](https://github.com/NuvioMedia/NuvioTV/issues/5000)).
 
-- [Android on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
-- [Android APK](https://github.com/NuvioMedia/NuvioMobile/releases/latest)
-- iOS via AltStore or SideStore: add [this source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json) in the app's Sources section, then install Nuvio.
-- iOS beta builds: add [the beta source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store-beta.json) instead to get pre-releases as well.
+## Downloads
 
-## Build from source
+Grab the latest APKs from **[Releases](https://github.com/CRaulD/Nuvio-DirectMux/releases)**:
 
-```bash
-git clone https://github.com/NuvioMedia/NuvioMobile.git
-cd NuvioMobile
-```
+- **Android TV (NuvioTV):** [`tv-1.2.0-beta.10-direct-audio`](https://github.com/CRaulD/Nuvio-DirectMux/releases/tag/tv-1.2.0-beta.10-direct-audio)
+  - `arm64-v8a` for most modern Android TV boxes / Google TV
+  - `armeabi-v7a` for older 32-bit sticks (e.g., Fire TV Stick)
+  - `universal` if unsure
+- **Android Phone / Tablet (NuvioMobile):** [`mobile-1.1.0-beta.11-direct-audio`](https://github.com/CRaulD/Nuvio-DirectMux/releases/tag/mobile-1.1.0-beta.11-direct-audio)
+  - `arm64-v8a` for most modern Android phones
 
-### Android
+## How it works
 
-Android development requires Android Studio and the Android SDK.
+When an addon returns a stream with `behaviorHints`:
 
-```bash
-./gradlew :androidApp:assembleFullDebug
-```
+- `audioUrl` — external audio stream URL
+- `audioHeaders` *(optional)* — custom HTTP headers for the audio request
+- `audioDelayMs` *(optional)* — sync offset in milliseconds
+- `audioDelayLanguage` *(optional)* — preferred language tag for automatic track selection
 
-### iOS
+Both built-in players handle it natively:
 
-iOS development requires macOS and Xcode.
+- **ExoPlayer:** filters the external source to audio tracks only and merges it with the video source (`MergingMediaSource`), with automatic fallback to embedded audio if the external track fails to load.
+- **MPV:** attaches the external audio via `audio-add` on file load with temporary headers and selects the matching preferred language track.
 
-```bash
-env NUVIO_IOS_DISTRIBUTION=full xcodebuild \
-  -project iosApp/iosApp.xcodeproj \
-  -scheme iosApp \
-  -configuration Debug \
-  -sdk iphonesimulator \
-  -derivedDataPath build/ios-derived-full-simulator \
-  CODE_SIGNING_ALLOWED=NO \
-  build
-```
+## Repository Branches
 
-The shared app is built with Kotlin Multiplatform and Compose Multiplatform.
+This repository hosts both forks on separate branches:
 
-## License
+| Branch | Target | Upstream |
+| :--- | :--- | :--- |
+| [`tv/direct-client-audio`](https://github.com/CRaulD/Nuvio-DirectMux/tree/tv/direct-client-audio) | Android TV | [NuvioMedia/NuvioTV](https://github.com/NuvioMedia/NuvioTV) |
+| [`mobile/direct-client-audio`](https://github.com/CRaulD/Nuvio-DirectMux/tree/mobile/direct-client-audio) | Android Mobile | [NuvioMedia/NuvioMobile](https://github.com/NuvioMedia/NuvioMobile) |
 
-[GNU General Public License v3.0](./LICENSE)
+## Credits
+
+All credit for the original apps goes to [NuvioMedia](https://github.com/NuvioMedia). This repository only adds client-side external audio track playback on top of upstream.
