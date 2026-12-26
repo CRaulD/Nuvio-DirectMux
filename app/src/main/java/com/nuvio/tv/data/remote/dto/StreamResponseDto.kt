@@ -102,6 +102,8 @@ data class BehaviorHintsDto(
     @Json(name = "filename") val filename: String? = null,
     @Json(name = "audioDelayMs") val audioDelayMs: Double? = null,
     @Json(name = "audioDelayLanguage") val audioDelayLanguage: String? = null,
+    @Json(name = "audioUrl") val audioUrl: String? = null,
+    @Json(name = "audioHeaders") val audioHeaders: Map<String, String>? = null,
     // Object, array or string: normalized by toStreamClearKeys.
     @Json(name = "clearKeys") val clearKeys: Any? = null
 )

@@ -27,6 +27,11 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         view.applyHardwareDecodeMode(mpvHardwareDecodeModeSetting)
         registerMpvEventRelay(view)
         view.applyClearKeys(currentClearKeys)
+        view.setExternalAudioUrl(
+            currentAudioUrl,
+            currentAudioHeaders,
+            navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
+        )
         val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(currentStreamUrl, currentHeaders)
         currentHeaders = effectiveHeaders
         mpvLastRequestedStartPositionMs = 0L
@@ -140,6 +145,11 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
             ?: (_uiState.value.pendingSeekPosition?.coerceAtLeast(0L) ?: 0L)
         playbackAnalyticsDiagnostics.setStartupStartPosition(initialResumePosition)
         view.applyClearKeys(currentClearKeys)
+        view.setExternalAudioUrl(
+            currentAudioUrl,
+            currentAudioHeaders,
+            navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
+        )
         val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, headers)
         currentHeaders = effectiveHeaders
         val initialResumePercent = pendingResumeProgress

@@ -555,6 +555,8 @@ class StreamScreenViewModel @Inject constructor(
                                 contentLanguage = cached.contentLanguage ?: contentLanguage,
                                 audioDelayMs = cached.audioDelayMs,
                                 audioDelayLanguage = cached.audioDelayLanguage,
+                                audioUrl = cached.audioUrl,
+                                audioHeaders = cached.audioHeaders,
                                 clearKeys = cached.clearKeys,
                                 addonName = cached.addonName,
                                 addonLogo = cached.addonLogo,
@@ -1930,6 +1932,8 @@ class StreamScreenViewModel @Inject constructor(
             contentLanguage = contentLanguage,
             audioDelayMs = stream.behaviorHints?.audioDelayMs,
             audioDelayLanguage = stream.behaviorHints?.audioDelayLanguage,
+            audioUrl = stream.behaviorHints?.audioUrl,
+            audioHeaders = stream.behaviorHints?.audioHeaders,
             clearKeys = stream.behaviorHints?.clearKeys,
             streamType = stream.declaredType
         )
@@ -1953,6 +1957,8 @@ class StreamScreenViewModel @Inject constructor(
                     year = year,
                     audioDelayMs = playbackInfo.audioDelayMs,
                     audioDelayLanguage = playbackInfo.audioDelayLanguage,
+                    audioUrl = playbackInfo.audioUrl,
+                    audioHeaders = playbackInfo.audioHeaders,
                     clearKeys = playbackInfo.clearKeys,
                     addonName = playbackInfo.addonName,
                     addonLogo = playbackInfo.addonLogo,
@@ -2546,6 +2552,8 @@ data class StreamPlaybackInfo(
     val contentLanguage: String? = null,
     val audioDelayMs: Int? = null,
     val audioDelayLanguage: String? = null,
+    val audioUrl: String? = null,
+    val audioHeaders: Map<String, String>? = null,
     /** ClearKey DRM pairs: only the internal player can be handed them. */
     val clearKeys: String? = null,
     val isServerStream: Boolean = false,

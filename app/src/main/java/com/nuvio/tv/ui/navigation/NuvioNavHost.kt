@@ -751,6 +751,8 @@ private fun PlaybackNavHost(
                                 audioDelayMs = playbackInfo.audioDelayMs,
                                 audioDelayLanguage = playbackInfo.audioDelayLanguage,
                                 clearKeys = playbackInfo.clearKeys,
+                                audioUrl = playbackInfo.audioUrl,
+                                audioHeaders = playbackInfo.audioHeaders?.takeIf { it.isNotEmpty() }?.let { org.json.JSONObject(it).toString() },
                                 streamType = playbackInfo.streamType
                             )
                         )
@@ -796,6 +798,8 @@ private fun PlaybackNavHost(
                                 audioDelayMs = playbackInfo.audioDelayMs,
                                 audioDelayLanguage = playbackInfo.audioDelayLanguage,
                                 clearKeys = playbackInfo.clearKeys,
+                                audioUrl = playbackInfo.audioUrl,
+                                audioHeaders = playbackInfo.audioHeaders?.takeIf { it.isNotEmpty() }?.let { org.json.JSONObject(it).toString() },
                                 fromLinkCache = playbackInfo.fromLinkCache,
                                 streamType = playbackInfo.streamType
                             )
@@ -976,6 +980,16 @@ private fun PlaybackNavHost(
                     defaultValue = null
                 },
                 navArgument("clearKeys") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("audioUrl") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("audioHeaders") {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null

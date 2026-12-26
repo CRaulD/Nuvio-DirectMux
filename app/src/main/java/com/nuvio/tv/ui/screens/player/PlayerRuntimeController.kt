@@ -245,6 +245,11 @@ class PlayerRuntimeController(
     internal var currentHeaders: Map<String, String>
     // ClearKey DRM pairs of the current stream (`kid:key,kid:key`, hex).
     internal var currentClearKeys: String? = navigationArgs.clearKeys
+    // Optional external audio URL and headers for client-side merge.
+    internal var currentAudioUrl: String? = navigationArgs.audioUrl
+    internal var currentAudioHeaders: Map<String, String>? = navigationArgs.audioHeadersJson
+        ?.let { PlayerMediaSourceFactory.parseHeaders(it) }
+        ?.takeIf { it.isNotEmpty() }
 
     // libmpv decrypts ClearKey DASH and MP4 through FFmpeg, but FFmpeg's HLS demuxer takes no keys.
     internal val clearKeysNeedExoPlayer: Boolean

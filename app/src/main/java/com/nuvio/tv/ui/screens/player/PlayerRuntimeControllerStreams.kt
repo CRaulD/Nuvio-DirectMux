@@ -683,6 +683,8 @@ internal fun PlayerRuntimeController.recordDistinctPluginPlay(
 private fun PlayerRuntimeController.applyStreamMetadata(stream: Stream) {
     currentStreamBingeGroup = stream.behaviorHints?.bingeGroup
     applyStreamAudioDelay(stream.behaviorHints?.audioDelayMs, stream.behaviorHints?.audioDelayLanguage)
+    currentAudioUrl = stream.behaviorHints?.audioUrl
+    currentAudioHeaders = stream.behaviorHints?.audioHeaders
     currentVideoHash = stream.behaviorHints?.videoHash
     currentVideoSize = stream.behaviorHints?.videoSize
     streamSubtitles = stream.subtitles
@@ -791,6 +793,8 @@ private fun PlayerRuntimeController.persistSelectedStreamForReuse(
             year = year,
             audioDelayMs = stream.behaviorHints?.audioDelayMs,
             audioDelayLanguage = stream.behaviorHints?.audioDelayLanguage,
+            audioUrl = stream.behaviorHints?.audioUrl,
+            audioHeaders = stream.behaviorHints?.audioHeaders,
             clearKeys = stream.behaviorHints?.clearKeys,
             addonName = stream.addonName,
             addonLogo = stream.addonLogo,
@@ -824,6 +828,8 @@ private fun PlayerRuntimeController.persistTorrentStreamForReuse(stream: Stream)
             year = year,
             audioDelayMs = stream.behaviorHints?.audioDelayMs,
             audioDelayLanguage = stream.behaviorHints?.audioDelayLanguage,
+            audioUrl = stream.behaviorHints?.audioUrl,
+            audioHeaders = stream.behaviorHints?.audioHeaders,
             clearKeys = stream.behaviorHints?.clearKeys,
             addonName = stream.addonName,
             addonLogo = stream.addonLogo,
@@ -1079,7 +1085,9 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                         audioDelayUsProvider = audioDelayUs::get,
                         cacheKey = currentStreamCacheKey,
                         bluray = currentStreamBluray,
-                        clearKeys = currentClearKeys
+                        clearKeys = currentClearKeys,
+                        audioUrl = currentAudioUrl,
+                        audioHeaders = currentAudioHeaders
                     )
                 )
                 player.playWhenReady = true

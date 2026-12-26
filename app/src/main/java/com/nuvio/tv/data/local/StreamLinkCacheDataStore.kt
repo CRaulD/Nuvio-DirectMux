@@ -31,6 +31,8 @@ data class CachedStreamLink(
     val publishedAt: Long? = null,
     val audioDelayMs: Int? = null,
     val audioDelayLanguage: String? = null,
+    val audioUrl: String? = null,
+    val audioHeaders: Map<String, String>? = null,
     val clearKeys: String? = null,
     val addonName: String? = null,
     val addonLogo: String? = null,
@@ -72,6 +74,8 @@ class StreamLinkCacheDataStore @Inject constructor(
         publishedAt: Long? = null,
         audioDelayMs: Int? = null,
         audioDelayLanguage: String? = null,
+        audioUrl: String? = null,
+        audioHeaders: Map<String, String>? = null,
         clearKeys: String? = null,
         addonName: String? = null,
         addonLogo: String? = null,
@@ -100,6 +104,8 @@ class StreamLinkCacheDataStore @Inject constructor(
             year?.let { put("year", it) }
             audioDelayMs?.let { put("audioDelayMs", it) }
             audioDelayLanguage?.let { put("audioDelayLanguage", it) }
+            audioUrl?.let { put("audioUrl", it) }
+            audioHeaders?.takeIf { it.isNotEmpty() }?.let { put("audioHeaders", JSONObject(it)) }
             clearKeys?.let { put("clearKeys", it) }
             addonName?.let { put("addonName", it) }
             addonLogo?.let { put("addonLogo", it) }
@@ -172,6 +178,15 @@ class StreamLinkCacheDataStore @Inject constructor(
                 publishedAt = json.optLong("publishedAt", 0L).takeIf { it > 0L },
                 audioDelayMs = if (json.has("audioDelayMs")) json.optInt("audioDelayMs") else null,
                 audioDelayLanguage = json.optString("audioDelayLanguage", "").ifBlank { null },
+                audioUrl = json.optString("audioUrl", "").ifBlank { null },
+                audioHeaders = json.optJSONObject("audioHeaders")?.let { obj ->
+                    buildMap {
+                        obj.keys().forEach { headerKey ->
+                            val value = obj.optString(headerKey, "")
+                            if (headerKey.isNotBlank() && value.isNotEmpty()) put(headerKey, value)
+                        }
+                    }.takeIf { it.isNotEmpty() }
+                },
                 clearKeys = json.optString("clearKeys", "").ifBlank { null },
                 addonName = json.optString("addonName", "").ifBlank { null },
                 addonLogo = json.optString("addonLogo", "").ifBlank { null },

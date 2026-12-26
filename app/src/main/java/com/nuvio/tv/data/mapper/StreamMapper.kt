@@ -17,6 +17,7 @@ import com.nuvio.tv.domain.model.StreamClientResolveRaw
 import com.nuvio.tv.domain.model.StreamClientResolveStream
 import com.nuvio.tv.domain.model.toStreamAudioDelayLanguage
 import com.nuvio.tv.domain.model.toStreamAudioDelayMs
+import com.nuvio.tv.domain.model.toStreamAudioUrl
 import com.nuvio.tv.domain.model.toStreamClearKeys
 
 fun StreamDto.toDomain(addonName: String, addonLogo: String?): Stream = Stream(
@@ -121,6 +122,8 @@ fun BehaviorHintsDto.toDomain(): StreamBehaviorHints = StreamBehaviorHints(
     filename = filename,
     audioDelayMs = audioDelayMs.toStreamAudioDelayMs(),
     audioDelayLanguage = audioDelayLanguage.toStreamAudioDelayLanguage(),
+    audioUrl = audioUrl.toStreamAudioUrl(),
+    audioHeaders = sanitizeHeaderMap(audioHeaders),
     clearKeys = clearKeys.toStreamClearKeys()
 )
 

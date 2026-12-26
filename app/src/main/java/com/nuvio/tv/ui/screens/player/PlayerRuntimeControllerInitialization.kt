@@ -1197,7 +1197,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     mediaMetadata = buildMediaSessionMetadata(),
                     cacheKey = currentStreamCacheKey,
                     bluray = currentStreamBluray,
-                    clearKeys = currentClearKeys
+                    clearKeys = currentClearKeys,
+                    audioUrl = currentAudioUrl,
+                    audioHeaders = currentAudioHeaders
                 )
 
                 if (initialResumePosition > 0L) {
@@ -1592,6 +1594,24 @@ internal fun PlayerRuntimeController.initializePlayer(
                         val audioDrmFailure = error.isAudioDrmFailure() &&
                             !isAudioDisabledForCurrentPlayback
                         if (returnToFeatureAfterExtraFailure(detailedError)) return
+                        if (!currentAudioUrl.isNullOrBlank()) {
+                            val resumePos = currentPosition.takeIf { it > 0L } ?: 0L
+                            Log.w(
+                                PlayerRuntimeController.TAG,
+                                "External audio playback failed ($detailedError); falling back to embedded audio"
+                            )
+                            currentAudioUrl = null
+                            currentAudioHeaders = null
+                            errorRetryJob?.cancel()
+                            errorRetryJob = scope.launch {
+                                releasePlayer(flushPlaybackState = false)
+                                if (resumePos > 0L) {
+                                    _uiState.update { it.copy(pendingSeekPosition = resumePos) }
+                                }
+                                reinitializeCurrentStream(startPaused = userPausedManually)
+                            }
+                            return
+                        }
                         val usenetResponse = error.findInvalidResponseCodeException()
                         val permanentUsenetFailure = com.nuvio.tv.core.player.isPermanentUsenetHttpFailure(
                             com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(currentStreamUrl),

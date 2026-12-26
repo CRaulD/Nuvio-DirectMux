@@ -50,6 +50,11 @@ internal fun playerStreamRouteValues(
         "audioDelayMs" to hints?.audioDelayMs?.toString().orEmpty(),
         "audioDelayLanguage" to encoded(hints?.audioDelayLanguage),
         "clearKeys" to encoded(hints?.clearKeys),
+        "audioUrl" to encoded(hints?.audioUrl),
+        "audioHeaders" to encoded(
+            hints?.audioHeaders?.takeIf { it.isNotEmpty() }
+                ?.let { map -> JsonObject(map.mapValues { JsonPrimitive(it.value) }).toString() }
+        ),
         // The new stream resumes from its saved progress, whatever the first one was opened with.
         "startFromBeginning" to "false"
     )

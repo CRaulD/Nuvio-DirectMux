@@ -23,7 +23,9 @@ import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.FilteringMediaSource
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.common.util.TimestampAdjuster
@@ -191,7 +193,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         mediaMetadata: androidx.media3.common.MediaMetadata? = null,
         cacheKey: String? = null,
         bluray: BlurayPlaylistResolver.RemoteLayout? = null,
-        clearKeys: String? = null
+        clearKeys: String? = null,
+        audioUrl: String? = null,
+        audioHeaders: Map<String, String>? = null
     ): MediaSource {
         val sanitizedHeaders = sanitizeHeaders(headers)
         // A Blu-ray folder plays its feature playlist, clip by clip.
@@ -382,7 +386,13 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         // Sidecar subtitles are more reliable through DefaultMediaSourceFactory.
         if (subtitleConfigurations.isNotEmpty()) {
             return wrapAudioDelay(
-                mediaSource = defaultFactory.createMediaSource(mediaItem),
+                mediaSource = wrapExternalAudio(
+                    context = context,
+                    videoSource = defaultFactory.createMediaSource(mediaItem),
+                    audioUrl = audioUrl,
+                    audioHeaders = audioHeaders,
+                    fallbackHeaders = sanitizedHeaders
+                ),
                 audioDelayUsProvider = audioDelayUsProvider
             )
         }
@@ -399,7 +409,39 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 .createMediaSource(mediaItem)
             else -> defaultFactory.createMediaSource(mediaItem)
         }
-        return wrapAudioDelay(mediaSource = mediaSource, audioDelayUsProvider = audioDelayUsProvider)
+        return wrapAudioDelay(
+            mediaSource = wrapExternalAudio(
+                context = context,
+                videoSource = mediaSource,
+                audioUrl = audioUrl,
+                audioHeaders = audioHeaders,
+                fallbackHeaders = sanitizedHeaders
+            ),
+            audioDelayUsProvider = audioDelayUsProvider
+        )
+    }
+
+    private fun wrapExternalAudio(
+        context: Context,
+        videoSource: MediaSource,
+        audioUrl: String?,
+        audioHeaders: Map<String, String>?,
+        fallbackHeaders: Map<String, String>
+    ): MediaSource {
+        val extUrl = audioUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return videoSource
+        val effectiveAudioHeaders = sanitizeHeaders(audioHeaders?.takeIf { it.isNotEmpty() } ?: fallbackHeaders)
+        val audioDataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(context, effectiveAudioHeaders)
+        val rawAudioSource = DefaultMediaSourceFactory(audioDataSourceFactory, DefaultExtractorsFactory())
+            .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            .createMediaSource(MediaItem.fromUri(extUrl))
+        val filteredAudioSource = FilteringMediaSource(rawAudioSource, C.TRACK_TYPE_AUDIO)
+        Log.i(LOG_TAG, "Merging external audio track into ExoPlayer MediaSource")
+        return MergingMediaSource(
+            /* adjustPeriodTimeOffsets = */ true,
+            /* clipDurations = */ true,
+            videoSource,
+            filteredAudioSource
+        )
     }
 
     private fun createBdavExtractorsFactory(clipInfoSource: DataSource.Factory): ExtractorsFactory = object : ExtractorsFactory {

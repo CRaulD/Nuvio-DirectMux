@@ -234,6 +234,10 @@ fun Number?.toStreamAudioDelayMs(): Int? =
 fun String?.toStreamAudioDelayLanguage(): String? =
     this?.trim()?.takeIf { it.isNotEmpty() && it.length <= 35 }
 
+/** Normalizes a `behaviorHints.audioUrl` value: HTTP/HTTPS URLs only. */
+fun String?.toStreamAudioUrl(): String? =
+    this?.trim()?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+
 /**
  * Normalizes `behaviorHints.clearKeys` to `kid:key,kid:key` in lowercase hex. Accepts a `{kid: key}`
  * object, a `[{kid, k}]` array or a `kid:key,kid:key` string; each side is hex (UUID dashes allowed)
@@ -276,6 +280,10 @@ data class StreamBehaviorHints(
     val audioDelayMs: Int? = null,
     // When set, audioDelayMs only applies to audio and embedded subtitle tracks in this language.
     val audioDelayLanguage: String? = null,
+    // Optional external audio stream URL paired with this video stream (client-side merge).
+    val audioUrl: String? = null,
+    // Optional headers for the external audio URL request.
+    val audioHeaders: Map<String, String>? = null,
     // ClearKey DRM pairs as `kid:key,kid:key` (hex), see [toStreamClearKeys]. Secret: never log them.
     val clearKeys: String? = null
 )
