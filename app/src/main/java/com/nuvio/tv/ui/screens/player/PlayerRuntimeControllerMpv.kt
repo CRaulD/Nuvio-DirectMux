@@ -30,7 +30,7 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         view.setExternalAudioUrl(
             currentAudioUrl,
             currentAudioHeaders,
-            navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
+            audioDelayParts.streamLanguage ?: navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
         )
         val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(currentStreamUrl, currentHeaders)
         currentHeaders = effectiveHeaders
@@ -148,7 +148,7 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
         view.setExternalAudioUrl(
             currentAudioUrl,
             currentAudioHeaders,
-            navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
+            audioDelayParts.streamLanguage ?: navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
         )
         val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, headers)
         currentHeaders = effectiveHeaders

@@ -45,16 +45,18 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
                 val extUrl = pendingExternalAudioUrl
                 if (!externalAudioAddedForCurrentLoad && !extUrl.isNullOrBlank()) {
                     externalAudioAddedForCurrentLoad = true
-                    val customHeaders = pendingExternalAudioHeaders?.takeIf { it.isNotEmpty() }
+                    val effectiveAudioHeaders = pendingExternalAudioHeaders?.takeIf { it.isNotEmpty() }
+                        ?: if (isSameOriginUrl(requestedMediaUrl, extUrl)) lastVideoHeaders else emptyMap()
+                    val headersChanged = effectiveAudioHeaders != lastVideoHeaders
                     runCatching {
-                        if (customHeaders != null) applyHeaders(customHeaders)
+                        if (headersChanged) applyHeaders(effectiveAudioHeaders)
                         Log.i(TAG, "Adding external audio track via audio-add")
                         mpv.command("audio-add", extUrl, "auto")
                         selectBestExternalAudioTrack(pendingExternalAudioLanguage)
                     }.onFailure {
                         Log.w(TAG, "External audio-add failed: ${it.message}")
                     }.also {
-                        if (customHeaders != null) {
+                        if (headersChanged) {
                             runCatching { applyHeaders(lastVideoHeaders) }
                         }
                     }
@@ -85,9 +87,10 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     private fun selectBestExternalAudioTrack(preferredLanguage: String?) {
         val count = mpv.getPropertyInt("track-list/count") ?: return
         val normalizedPref = preferredLanguage?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-        val prefPrefix = normalizedPref?.substringBefore('-')?.substringBefore('_')
+        val (prefTags, prefersBrazil) = resolvePreferredLanguageTags(normalizedPref)
         var firstExternalId: Int? = null
-        var matchingExternalId: Int? = null
+        var genericMatchId: Int? = null
+        var exactRegionMatchId: Int? = null
         for (i in 0 until count) {
             val type = mpv.getPropertyString("track-list/$i/type")?.lowercase(Locale.ROOT) ?: continue
             if (type != "audio") continue
@@ -95,21 +98,60 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             val id = mpv.getPropertyInt("track-list/$i/id") ?: continue
             if (firstExternalId == null) firstExternalId = id
             val lang = mpv.getPropertyString("track-list/$i/lang")?.trim()?.lowercase(Locale.ROOT)
-            if (prefPrefix != null && lang != null) {
-                val matches = lang == normalizedPref ||
-                    lang == prefPrefix ||
-                    lang.startsWith("$prefPrefix-") ||
-                    (prefPrefix == "pt" && (lang == "por" || lang == "pob")) ||
-                    (prefPrefix == "por" && (lang == "pt" || lang.startsWith("pt-") || lang == "pob"))
-                if (matches) {
-                    matchingExternalId = id
+            if (prefTags.isNotEmpty() && lang != null) {
+                val baseLang = lang.substringBefore('-').substringBefore('_')
+                val matchesExact = (prefersBrazil && (lang == "pt-br" || lang == "pt_br" || lang == "pob")) ||
+                    (normalizedPref != null && lang == normalizedPref)
+                val matchesGeneric = lang in prefTags || baseLang in prefTags
+                if (matchesExact) {
+                    exactRegionMatchId = id
                     break
+                } else if (matchesGeneric && genericMatchId == null) {
+                    genericMatchId = id
                 }
             }
         }
-        val chosenId = matchingExternalId ?: firstExternalId ?: return
+        val chosenId = exactRegionMatchId ?: genericMatchId ?: firstExternalId ?: return
         mpv.setPropertyInt("aid", chosenId)
         Log.i(TAG, "Selected external audio track aid=$chosenId (pref=${normalizedPref ?: "any"})")
+    }
+
+    private fun resolvePreferredLanguageTags(raw: String?): Pair<Set<String>, Boolean> {
+        if (raw.isNullOrBlank()) return emptySet<String>() to false
+        val cleaned = raw.trim().lowercase(Locale.ROOT)
+        val prefersBrazil = cleaned.contains("brazil") || cleaned.contains("brasil") ||
+            cleaned == "pt-br" || cleaned == "pt_br" || cleaned == "pob"
+        val base = cleaned.substringBefore('(').trim()
+            .substringBefore('-').substringBefore('_')
+        val nameTags = when (base) {
+            "portuguese", "pt", "por", "pob" -> setOf("pt", "por", "pob")
+            "english", "en", "eng" -> setOf("en", "eng")
+            "spanish", "es", "spa", "esp" -> setOf("es", "spa", "esp")
+            "french", "fr", "fra", "fre" -> setOf("fr", "fra", "fre")
+            "german", "de", "deu", "ger" -> setOf("de", "deu", "ger")
+            "italian", "it", "ita" -> setOf("it", "ita")
+            "japanese", "ja", "jpn" -> setOf("ja", "jpn")
+            "korean", "ko", "kor" -> setOf("ko", "kor")
+            "russian", "ru", "rus" -> setOf("ru", "rus")
+            "polish", "pl", "pol" -> setOf("pl", "pol")
+            "turkish", "tr", "tur" -> setOf("tr", "tur")
+            "arabic", "ar", "ara" -> setOf("ar", "ara")
+            "hindi", "hi", "hin" -> setOf("hi", "hin")
+            "dutch", "nl", "nld", "dut" -> setOf("nl", "nld", "dut")
+            "chinese", "mandarin", "cantonese", "zh", "zho", "chi" -> setOf("zh", "zho", "chi")
+            "ukrainian", "uk", "ukr" -> setOf("uk", "ukr")
+            "czech", "cs", "ces", "cze" -> setOf("cs", "ces", "cze")
+            "romanian", "ro", "ron", "rum" -> setOf("ro", "ron", "rum")
+            "hungarian", "hu", "hun" -> setOf("hu", "hun")
+            "greek", "el", "ell", "gre" -> setOf("el", "ell", "gre")
+            "hebrew", "he", "heb" -> setOf("he", "heb")
+            "swedish", "sv", "swe" -> setOf("sv", "swe")
+            "norwegian", "no", "nor", "nob" -> setOf("no", "nor", "nob")
+            "danish", "da", "dan" -> setOf("da", "dan")
+            "finnish", "fi", "fin" -> setOf("fi", "fin")
+            else -> setOf(base)
+        }
+        return nameTags to prefersBrazil
     }
     private var hasQueuedInitialMedia = false
     private var lastMediaRequestKey: String? = null

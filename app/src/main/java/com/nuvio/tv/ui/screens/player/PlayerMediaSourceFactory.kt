@@ -70,6 +70,27 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
+internal fun isSameOriginUrl(urlA: String?, urlB: String?): Boolean {
+    if (urlA.isNullOrBlank() || urlB.isNullOrBlank()) return false
+    return runCatching {
+        val a = java.net.URI(urlA.trim())
+        val b = java.net.URI(urlB.trim())
+        val schemeA = a.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
+        val schemeB = b.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
+        val hostA = a.host?.lowercase(java.util.Locale.ROOT) ?: return false
+        val hostB = b.host?.lowercase(java.util.Locale.ROOT) ?: return false
+        val portA = if (a.port != -1) a.port else defaultPortForScheme(schemeA)
+        val portB = if (b.port != -1) b.port else defaultPortForScheme(schemeB)
+        schemeA == schemeB && hostA == hostB && portA == portB
+    }.getOrDefault(false)
+}
+
+private fun defaultPortForScheme(scheme: String): Int = when (scheme) {
+    "https" -> 443
+    "http" -> 80
+    else -> -1
+}
+
 internal class PlayerMediaSourceFactory(private val context: Context) {
     private var customExtractorsFactory: ExtractorsFactory? = null
     private var customSubtitleParserFactory: SubtitleParser.Factory? = null
@@ -389,6 +410,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 mediaSource = wrapExternalAudio(
                     context = context,
                     videoSource = defaultFactory.createMediaSource(mediaItem),
+                    videoUrl = url,
                     audioUrl = audioUrl,
                     audioHeaders = audioHeaders,
                     fallbackHeaders = sanitizedHeaders
@@ -413,6 +435,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             mediaSource = wrapExternalAudio(
                 context = context,
                 videoSource = mediaSource,
+                videoUrl = url,
                 audioUrl = audioUrl,
                 audioHeaders = audioHeaders,
                 fallbackHeaders = sanitizedHeaders
@@ -424,12 +447,19 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     private fun wrapExternalAudio(
         context: Context,
         videoSource: MediaSource,
+        videoUrl: String,
         audioUrl: String?,
         audioHeaders: Map<String, String>?,
         fallbackHeaders: Map<String, String>
     ): MediaSource {
         val extUrl = audioUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return videoSource
-        val effectiveAudioHeaders = sanitizeHeaders(audioHeaders?.takeIf { it.isNotEmpty() } ?: fallbackHeaders)
+        val effectiveAudioHeaders = if (!audioHeaders.isNullOrEmpty()) {
+            sanitizeHeaders(audioHeaders)
+        } else if (isSameOriginUrl(videoUrl, extUrl)) {
+            fallbackHeaders
+        } else {
+            emptyMap()
+        }
         val audioDataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(context, effectiveAudioHeaders)
         val rawAudioSource = DefaultMediaSourceFactory(audioDataSourceFactory, DefaultExtractorsFactory())
             .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
@@ -438,7 +468,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         Log.i(LOG_TAG, "Merging external audio track into ExoPlayer MediaSource")
         return MergingMediaSource(
             /* adjustPeriodTimeOffsets = */ true,
-            /* clipDurations = */ true,
+            /* clipDurations = */ false,
             videoSource,
             filteredAudioSource
         )
