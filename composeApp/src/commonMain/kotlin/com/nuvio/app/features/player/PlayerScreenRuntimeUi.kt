@@ -245,6 +245,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 PlatformPlayerSurface(
                     sourceUrl = playerSurfaceSourceUrl,
                     sourceAudioUrl = activeSourceAudioUrl,
+                    sourceAudioHeaders = sanitizePlaybackHeaders(activeStream?.behaviorHints?.audioHeaders),
+                    sourceAudioLanguage = activeStream?.behaviorHints?.audioDelayLanguage,
                     sourceHeaders = activeSourceHeaders,
                     sourceResponseHeaders = activeSourceResponseHeaders,
                     clearKeys = activeStream?.behaviorHints?.clearKeys,

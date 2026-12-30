@@ -117,11 +117,66 @@ private class PlaybackDiagnostics {
     var attempt: Int = 0
 }
 
+private fun isSameOriginUrl(urlA: String?, urlB: String?): Boolean {
+    if (urlA.isNullOrBlank() || urlB.isNullOrBlank()) return false
+    return runCatching {
+        val a = java.net.URI(urlA.trim())
+        val b = java.net.URI(urlB.trim())
+        val schemeA = a.scheme?.lowercase(Locale.ROOT) ?: return false
+        val schemeB = b.scheme?.lowercase(Locale.ROOT) ?: return false
+        val hostA = a.host?.lowercase(Locale.ROOT) ?: return false
+        val hostB = b.host?.lowercase(Locale.ROOT) ?: return false
+        val portA = if (a.port != -1) a.port else when (schemeA) { "https" -> 443; "http" -> 80; else -> -1 }
+        val portB = if (b.port != -1) b.port else when (schemeB) { "https" -> 443; "http" -> 80; else -> -1 }
+        schemeA == schemeB && hostA == hostB && portA == portB
+    }.getOrDefault(false)
+}
+
+private fun resolvePreferredLanguageTags(raw: String?): Pair<Set<String>, Boolean> {
+    if (raw.isNullOrBlank()) return emptySet<String>() to false
+    val cleaned = raw.trim().lowercase(Locale.ROOT)
+    val prefersBrazil = cleaned.contains("brazil") || cleaned.contains("brasil") ||
+        cleaned == "pt-br" || cleaned == "pt_br" || cleaned == "pob"
+    val base = cleaned.substringBefore('(').trim()
+        .substringBefore('-').substringBefore('_')
+    val nameTags = when (base) {
+        "portuguese", "pt", "por", "pob" -> setOf("pt", "por", "pob")
+        "english", "en", "eng" -> setOf("en", "eng")
+        "spanish", "es", "spa", "esp" -> setOf("es", "spa", "esp")
+        "french", "fr", "fra", "fre" -> setOf("fr", "fra", "fre")
+        "german", "de", "deu", "ger" -> setOf("de", "deu", "ger")
+        "italian", "it", "ita" -> setOf("it", "ita")
+        "japanese", "ja", "jpn" -> setOf("ja", "jpn")
+        "korean", "ko", "kor" -> setOf("ko", "kor")
+        "russian", "ru", "rus" -> setOf("ru", "rus")
+        "polish", "pl", "pol" -> setOf("pl", "pol")
+        "turkish", "tr", "tur" -> setOf("tr", "tur")
+        "arabic", "ar", "ara" -> setOf("ar", "ara")
+        "hindi", "hi", "hin" -> setOf("hi", "hin")
+        "dutch", "nl", "nld", "dut" -> setOf("nl", "nld", "dut")
+        "chinese", "mandarin", "cantonese", "zh", "zho", "chi" -> setOf("zh", "zho", "chi")
+        "ukrainian", "uk", "ukr" -> setOf("uk", "ukr")
+        "czech", "cs", "ces", "cze" -> setOf("cs", "ces", "cze")
+        "romanian", "ro", "ron", "rum" -> setOf("ro", "ron", "rum")
+        "hungarian", "hu", "hun" -> setOf("hu", "hun")
+        "greek", "el", "ell", "gre" -> setOf("el", "ell", "gre")
+        "hebrew", "he", "heb" -> setOf("he", "heb")
+        "swedish", "sv", "swe" -> setOf("sv", "swe")
+        "norwegian", "no", "nor", "nob" -> setOf("no", "nor", "nob")
+        "danish", "da", "dan" -> setOf("da", "dan")
+        "finnish", "fi", "fin" -> setOf("fi", "fin")
+        else -> setOf(base)
+    }
+    return nameTags to prefersBrazil
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 actual fun PlatformPlayerSurface(
     sourceUrl: String,
     sourceAudioUrl: String?,
+    sourceAudioHeaders: Map<String, String>,
+    sourceAudioLanguage: String?,
     sourceHeaders: Map<String, String>,
     sourceResponseHeaders: Map<String, String>,
     clearKeys: String?,
@@ -148,6 +203,8 @@ actual fun PlatformPlayerSurface(
     val playerSourceKey = listOf(
         sourceUrl,
         sourceAudioUrl.orEmpty(),
+        sanitizePlaybackHeaders(sourceAudioHeaders),
+        sourceAudioLanguage.orEmpty(),
         sanitizePlaybackHeaders(sourceHeaders),
         sanitizePlaybackResponseHeaders(sourceResponseHeaders),
         normalizeStreamType(streamType).orEmpty(),
@@ -174,6 +231,7 @@ actual fun PlatformPlayerSurface(
         ResolvedAndroidPlaybackEngine.ExoPlayer -> ExoPlayerSurface(
             sourceUrl = sourceUrl,
             sourceAudioUrl = sourceAudioUrl,
+            sourceAudioHeaders = sourceAudioHeaders,
             sourceHeaders = sourceHeaders,
             sourceResponseHeaders = sourceResponseHeaders,
             clearKeys = clearKeys,
@@ -203,6 +261,8 @@ actual fun PlatformPlayerSurface(
             LibmpvPlayerSurface(
                 sourceUrl = sourceUrl,
                 sourceAudioUrl = sourceAudioUrl,
+                sourceAudioHeaders = sourceAudioHeaders,
+                sourceAudioLanguage = sourceAudioLanguage,
                 sourceHeaders = sourceHeaders,
                 clearKeys = clearKeys,
                 externalSubtitles = externalSubtitles,
@@ -240,6 +300,7 @@ private fun AndroidPlaybackEngine.initialAndroidEngine(): ResolvedAndroidPlaybac
 private fun ExoPlayerSurface(
     sourceUrl: String,
     sourceAudioUrl: String?,
+    sourceAudioHeaders: Map<String, String>,
     sourceHeaders: Map<String, String>,
     sourceResponseHeaders: Map<String, String>,
     clearKeys: String?,
@@ -273,6 +334,9 @@ private fun ExoPlayerSurface(
 
     val sanitizedSourceHeaders = remember(sourceHeaders) {
         sanitizePlaybackHeaders(sourceHeaders)
+    }
+    val sanitizedSourceAudioHeaders = remember(sourceAudioHeaders) {
+        sanitizePlaybackHeaders(sourceAudioHeaders)
     }
     val sanitizedSourceResponseHeaders = remember(sourceResponseHeaders) {
         sanitizePlaybackResponseHeaders(sourceResponseHeaders)
@@ -449,10 +513,22 @@ private fun ExoPlayerSurface(
                     drmSessionManagerProvider?.let(::setDrmSessionManagerProvider)
                 }
             val videoSource = mediaSourceFactory.createMediaSource(videoMediaItem)
-            val audioSource = mediaSourceFactory.createMediaSource(playbackMediaItemFromUrl(sourceAudioUrl))
+            val effectiveAudioHeaders = sanitizedSourceAudioHeaders.ifEmpty {
+                if (isSameOriginUrl(sourceUrl, sourceAudioUrl)) sanitizedSourceHeaders else emptyMap()
+            }
+            val audioDataSourceFactory = PlatformPlaybackDataSourceFactory.create(
+                context = context,
+                defaultRequestHeaders = effectiveAudioHeaders,
+                defaultResponseHeaders = emptyMap(),
+                useYoutubeChunkedPlayback = false,
+                useLongReadTimeout = isLoopbackPlaybackSource(sourceAudioUrl),
+                externalSubtitles = emptyList(),
+            )
+            val audioSource = DefaultMediaSourceFactory(audioDataSourceFactory, extractorsFactory)
+                .createMediaSource(playbackMediaItemFromUrl(sourceAudioUrl))
             val filteredAudioSource = FilteringMediaSource(audioSource, C.TRACK_TYPE_AUDIO)
             val mergedSource = AudioDelayMediaSource(
-                MergingMediaSource(/* adjustPeriodTimeOffsets = */ true, /* clipDurations = */ true, videoSource, filteredAudioSource),
+                MergingMediaSource(/* adjustPeriodTimeOffsets = */ true, /* clipDurations = */ false, videoSource, filteredAudioSource),
                 audioDelayUs::get,
             )
             if (startPositionMs != null) {
@@ -470,6 +546,7 @@ private fun ExoPlayerSurface(
     val exoPlayer = remember(
         sourceUrl,
         sourceAudioUrl,
+        sanitizedSourceAudioHeaders,
         sanitizedSourceHeaders,
         sanitizedSourceResponseHeaders,
         drmSessionManagerProvider,
@@ -1493,6 +1570,8 @@ private fun ExoPlayerSurface(
 private fun LibmpvPlayerSurface(
     sourceUrl: String,
     sourceAudioUrl: String?,
+    sourceAudioHeaders: Map<String, String>,
+    sourceAudioLanguage: String?,
     sourceHeaders: Map<String, String>,
     clearKeys: String?,
     externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
@@ -1518,6 +1597,9 @@ private fun LibmpvPlayerSurface(
     val playbackDiagnostics = remember { PlaybackDiagnostics() }
     val sanitizedSourceHeaders = remember(sourceHeaders) {
         sanitizePlaybackHeaders(sourceHeaders)
+    }
+    val sanitizedSourceAudioHeaders = remember(sourceAudioHeaders) {
+        sanitizePlaybackHeaders(sourceAudioHeaders)
     }
     var playerViewRef by remember { mutableStateOf<NuvioLibmpvView?>(null) }
     val autoSyncCoordinator = rememberLibmpvAutoSyncCoordinator( // AutoSync hook
@@ -1795,7 +1877,7 @@ private fun LibmpvPlayerSurface(
         }
     }
 
-    LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceHeaders, clearKeys, externalSubtitles) {
+    LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceAudioHeaders, sourceAudioLanguage, sanitizedSourceHeaders, clearKeys, externalSubtitles) {
         val view = playerViewRef ?: return@LaunchedEffect
         startupErrorReported.set(false)
         playbackDiagnostics.attempt += 1
@@ -1811,6 +1893,8 @@ private fun LibmpvPlayerSurface(
         view.loadSource(
             sourceUrl = sourceUrl,
             sourceAudioUrl = sourceAudioUrl,
+            audioRequestHeaders = sanitizedSourceAudioHeaders,
+            audioLanguage = sourceAudioLanguage,
             requestHeaders = sanitizedSourceHeaders,
             clearKeys = clearKeys,
             externalSubtitles = externalSubtitles,
@@ -2013,6 +2097,8 @@ private class NuvioLibmpvView(
 ) : MpvSurfaceView(context, videoOutput.mpvValue), MpvAudioSyncHost {
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
+    private var currentSourceAudioHeaders: Map<String, String> = emptyMap()
+    private var currentSourceAudioLanguage: String? = null
     private var externalAudioAddedForLoad: Boolean = false
     private var originalRequestHeaders: Map<String, String> = emptyMap()
     private var currentRequestHeaders: Map<String, String> = emptyMap()
@@ -2135,6 +2221,8 @@ private class NuvioLibmpvView(
     suspend fun loadSource(
         sourceUrl: String,
         sourceAudioUrl: String?,
+        audioRequestHeaders: Map<String, String>,
+        audioLanguage: String?,
         requestHeaders: Map<String, String>,
         clearKeys: String?,
         externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
@@ -2148,11 +2236,15 @@ private class NuvioLibmpvView(
                 val sameSource =
                     currentSourceUrl == sourceUrl &&
                         currentSourceAudioUrl == sourceAudioUrl &&
+                        currentSourceAudioHeaders == audioRequestHeaders &&
+                        currentSourceAudioLanguage == audioLanguage &&
                         originalRequestHeaders == requestHeaders &&
                         currentClearKeys == clearKeys &&
                         currentExternalSubtitles == externalSubtitles
                 currentSourceUrl = sourceUrl
                 currentSourceAudioUrl = sourceAudioUrl
+                currentSourceAudioHeaders = audioRequestHeaders
+                currentSourceAudioLanguage = audioLanguage
                 originalRequestHeaders = requestHeaders
                 currentClearKeys = clearKeys
                 currentExternalSubtitles = externalSubtitles
@@ -2275,11 +2367,20 @@ private class NuvioLibmpvView(
             val extAudioUrl = currentSourceAudioUrl?.takeIf { it.isNotBlank() }
             if (!externalAudioAddedForLoad && extAudioUrl != null) {
                 externalAudioAddedForLoad = true
+                val effectiveAudioHeaders = currentSourceAudioHeaders.ifEmpty {
+                    if (isSameOriginUrl(sourceUrl, extAudioUrl)) currentRequestHeaders else emptyMap()
+                }
+                val headersChanged = effectiveAudioHeaders != currentRequestHeaders
                 runCatching {
+                    if (headersChanged) applyRequestHeadersNow(effectiveAudioHeaders)
                     mpv.command("audio-add", extAudioUrl.toMpvSource(), "auto")
                     selectBestExternalAudioTrack()
                 }.onFailure {
                     Log.w(TAG, "MPV external audio-add failed: ${it.message}")
+                }.also {
+                    if (headersChanged) {
+                        runCatching { applyRequestHeadersNow(currentRequestHeaders) }
+                    }
                 }
             }
         }
@@ -2287,11 +2388,14 @@ private class NuvioLibmpvView(
 
     private fun selectBestExternalAudioTrack() {
         val count = runCatching { mpv.getPropertyInt("track-list/count") }.getOrNull() ?: return
-        val alang = runCatching { mpv.getPropertyString("alang") }.getOrNull()
-            ?.split(',')?.firstOrNull()?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-        val prefPrefix = alang?.substringBefore('-')?.substringBefore('_') ?: "pt"
+        val preferredRaw = currentSourceAudioLanguage?.trim()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { mpv.getPropertyString("alang") }.getOrNull()
+                ?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedPref = preferredRaw?.lowercase(Locale.ROOT)
+        val (prefTags, prefersBrazil) = resolvePreferredLanguageTags(normalizedPref)
         var firstExternalId: Int? = null
-        var matchingExternalId: Int? = null
+        var genericMatchId: Int? = null
+        var exactRegionMatchId: Int? = null
         for (i in 0 until count) {
             val type = runCatching { mpv.getPropertyString("track-list/$i/type") }.getOrNull()?.lowercase(Locale.ROOT) ?: continue
             if (type != "audio") continue
@@ -2299,19 +2403,20 @@ private class NuvioLibmpvView(
             val id = runCatching { mpv.getPropertyInt("track-list/$i/id") }.getOrNull() ?: continue
             if (firstExternalId == null) firstExternalId = id
             val lang = runCatching { mpv.getPropertyString("track-list/$i/lang") }.getOrNull()?.trim()?.lowercase(Locale.ROOT)
-            if (lang != null) {
-                val matches = lang == alang ||
-                    lang == prefPrefix ||
-                    lang.startsWith("$prefPrefix-") ||
-                    (prefPrefix == "pt" && (lang == "por" || lang == "pob")) ||
-                    (prefPrefix == "por" && (lang == "pt" || lang.startsWith("pt-") || lang == "pob"))
-                if (matches) {
-                    matchingExternalId = id
+            if (prefTags.isNotEmpty() && lang != null) {
+                val baseLang = lang.substringBefore('-').substringBefore('_')
+                val matchesExact = (prefersBrazil && (lang == "pt-br" || lang == "pt_br" || lang == "pob")) ||
+                    (normalizedPref != null && lang == normalizedPref)
+                val matchesGeneric = lang in prefTags || baseLang in prefTags
+                if (matchesExact) {
+                    exactRegionMatchId = id
                     break
+                } else if (matchesGeneric && genericMatchId == null) {
+                    genericMatchId = id
                 }
             }
         }
-        val chosenId = matchingExternalId ?: firstExternalId ?: return
+        val chosenId = exactRegionMatchId ?: genericMatchId ?: firstExternalId ?: return
         mpv.setPropertyInt("aid", chosenId)
     }
 

@@ -50,6 +50,8 @@ private const val TAG = "NuvioiOSPlayer"
 actual fun PlatformPlayerSurface(
     sourceUrl: String,
     sourceAudioUrl: String?,
+    sourceAudioHeaders: Map<String, String>,
+    sourceAudioLanguage: String?,
     sourceHeaders: Map<String, String>,
     sourceResponseHeaders: Map<String, String>,
     clearKeys: String?,

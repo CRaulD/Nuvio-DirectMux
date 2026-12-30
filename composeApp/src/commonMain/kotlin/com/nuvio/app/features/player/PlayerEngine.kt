@@ -89,6 +89,8 @@ internal fun sanitizePlaybackResponseHeaders(headers: Map<String, String>?): Map
 expect fun PlatformPlayerSurface(
     sourceUrl: String,
     sourceAudioUrl: String? = null,
+    sourceAudioHeaders: Map<String, String> = emptyMap(),
+    sourceAudioLanguage: String? = null,
     sourceHeaders: Map<String, String> = emptyMap(),
     sourceResponseHeaders: Map<String, String> = emptyMap(),
     // ClearKey DRM pairs (`kid:key,kid:key`, hex) of the stream, or null.
